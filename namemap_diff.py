@@ -6,8 +6,8 @@
 import json, argparse, sys
 
 # 默认路径（可直接双击/运行用）
-DEFAULT_SRC = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills\JH_N_XuanTaiZaoHua\GE_JH_N_XuanzDao.json"
-DEFAULT_DST = r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Skills\SL_J_DaMoJian\GE_DaMo.json"
+DEFAULT_SRC = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Tables\Items.json"
+DEFAULT_DST = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Items.json"
 
 def load_json(path):
     with open(path, "r", encoding="utf-8") as f:

@@ -8266,6 +8266,7 @@ MMC_BuffModifierPercentValue
 MMC_BuffModifierValue
 MMC_CDDuration
 MMC_Cost
+Value
 MMC_DB_Buff_ExValue1
 MMC_DB_Buff_ExValue2
 MMC_DB_Buff_ExValue3

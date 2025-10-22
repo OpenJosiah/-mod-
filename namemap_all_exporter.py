@@ -25,7 +25,7 @@ SUB_FOLDERS = [
 
 # 只搜指定前缀文件（启用时，仅遍历以这些前缀开头的 .json）
 ENABLE_PREFIX_FILTER = True
-FILE_PREFIXES = ["GE"]          # 例：["GE", "ABC"]
+FILE_PREFIXES = ["GA"]          # 例：["GE", "ABC"]
 PREFIX_CASE_SENSITIVE = False   # True大小写敏感；False不敏感
 
 # 输出目录：False=脚本目录；True=使用自定义目录 OUTPUT_DIR

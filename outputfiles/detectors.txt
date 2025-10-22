@@ -1,7 +1,6 @@
 EAbilitySystemEventType::ManaChanged
 EAbilitySystemEventType::None
 EAbilitySystemEventType::OtherNPC_PostEndTurn
-EAbilitySystemEventType::OtherNPC_PostStartTurn
 EAbilitySystemEventType::OtherNPC_PreEndTurn
 EAbilitySystemEventType::PostActiveAbility
 EAbilitySystemEventType::PostActiveAbilityWithTarget
@@ -31,7 +30,6 @@ EAbilitySystemEventType::PreAttack
 EAbilitySystemEventType::PreBackHit
 EAbilitySystemEventType::PreBeAttack
 EAbilitySystemEventType::PreBeBackHit
-EAbilitySystemEventType::PreBeHit
 EAbilitySystemEventType::PreBeTwoSide
 EAbilitySystemEventType::PreDied
 EAbilitySystemEventType::PreEndAbility

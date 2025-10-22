@@ -29,7 +29,7 @@ ROOT_DIR = Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Skil
 SUPP_ENABLED = True
 SUPP_DIRS = [
     Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Core"),
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills"),
     Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills"),
 ]
 
@@ -56,7 +56,7 @@ OUT_DETECTORS = OUT_DIR / "detectors.txt"
 # 默认保存来源映射为 JSON（更易读/程序友好）；若想存 TSV，只需把后缀改成 .txt
 OUT_SOURCES   = OUT_DIR / "name_sources.json"
 # 同一名称最多保留多少条“来源文件路径”（按字典序最小优先）——可快速修改
-MAX_SOURCES_PER_NAME = 3
+MAX_SOURCES_PER_NAME = 10
 # ============================================================
 
 # 函数名前缀（认可的起始）

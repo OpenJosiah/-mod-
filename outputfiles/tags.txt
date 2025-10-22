@@ -29,8 +29,10 @@ JH.Ability.Effect.GuaiTan
 JH.Ability.Effect.HuDun
 JH.Ability.Effect.JC
 JH.Ability.Effect.JS
+JH.Ability.Effect.JS 
 JH.Ability.Effect.JiQiZengJia
 JH.Ability.Effect.JianQiJiZhi
+JH.Ability.Effect.JingHua
 JH.Ability.Effect.LiuXue
 JH.Ability.Effect.NanKe
 JH.Ability.Effect.QiXiao
@@ -69,12 +71,13 @@ JH.Ability.Guild.GB.J
 JH.Ability.Guild.GB.N
 JH.Ability.Guild.GB.Z
 JH.Ability.Guild.JH.A
+JH.Ability.Guild.JH.AGuaiTan
 JH.Ability.Guild.JH.D
-JH.Ability.Guild.JH.DWY
+JH.Ability.Guild.JH.DGuaiTan
 JH.Ability.Guild.JH.G
+JH.Ability.Guild.JH.GuaiTan
 JH.Ability.Guild.JH.J
 JH.Ability.Guild.JH.M
-JH.Ability.Guild.JH.Moon
 JH.Ability.Guild.JH.N
 JH.Ability.Guild.JH.Q
 JH.Ability.Guild.JH.Z

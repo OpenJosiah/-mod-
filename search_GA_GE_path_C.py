@@ -6,7 +6,9 @@
 
 import os
 import re
+import io
 import json
+import inspect
 from typing import Any, Dict, List, Optional, Tuple
 
 # === 配置区（按需修改） =========================================================
@@ -23,10 +25,13 @@ FULL_OUTPUT: bool = False
 # 新增：指定输出的目标（仅当 FULL_OUTPUT=False 时生效；填 None 表示不指定）
 #   - buffid: GE 的 Id
 #   - skillid: GA 的 SkillId
-SPECIFY_BUFFIDS: List[int] = [2593060,2593061,2593062,2593063,2593064,2593065]      # 例如：[2592920, 2592930]
-SPECIFY_SKILLIDS: List[int] = []     # 例如：[2592902, 2592903]
+SPECIFY_BUFFIDS  = [2593070-2593072,25930711]        # 例如：[2592902-2592903,2592905]
+SPECIFY_SKILLIDS = [2593005]
+
 # ============================================================================
 
+# 允许从源码字面量读取 SPECIFY_*，以支持裸写 2001-2008（黑科技）
+READ_SPEC_FROM_SOURCE: bool = True
 
 # === 工具函数 ===
 def read_json(path: str) -> Optional[Dict[str, Any]]:
@@ -129,6 +134,110 @@ def extract_ga_skillid(obj: Dict[str, Any]) -> Optional[int]:
 
     dfs(obj)
     return result[0] if result else None
+
+def _read_var_list_literal_from_source(varname: str) -> Optional[str]:
+    """
+    从当前脚本源码中抓取形如：
+        SPECIFY_BUFFIDS = [2001-2008, 3002, 3010,-3012]
+    的方括号内容，并返回内部原始文本：
+        "2001-2008, 3002, 3010,-3012"
+    仅做轻量鲁棒：取首次赋值，按 [] 成对匹配。
+    """
+    try:
+        src_file = inspect.getsourcefile(lambda: None)
+        if not src_file:
+            return None
+        with open(src_file, "r", encoding="utf-8") as f:
+            src = f.read()
+        pat = re.compile(rf'^\s*{re.escape(varname)}\s*=\s*\[', re.MULTILINE)
+        m = pat.search(src)
+        if not m:
+            return None
+        i = m.end()  # '[' 后
+        depth, j = 1, i
+        while j < len(src) and depth > 0:
+            ch = src[j]
+            if ch == '[': depth += 1
+            elif ch == ']': depth -= 1
+            j += 1
+        if depth != 0:
+            return None
+        inner = src[i:j-1]
+        return inner.strip()
+    except Exception:
+        return None
+
+def expand_ids_from_literal_text(text: Optional[str]) -> List[int]:
+    """
+    解析方括号内部的原样文本（如 "2001-2008, 3002, 3010,-3012"）为 List[int]：
+      - 逗号 , ：离散
+      - 纯数字-纯数字：闭区间（含端点），如 2001-2008
+      - 其它能转成 int 的 token（含负号）当作单个整数
+    """
+    if not text:
+        return []
+    out: List[int] = []
+    for raw in text.split(','):
+        tok = raw.strip()
+        if not tok:
+            continue
+        m = re.fullmatch(r'(\d+)-(\d+)', tok)
+        if m:
+            lo, hi = int(m.group(1)), int(m.group(2))
+            if lo <= hi:
+                out.extend(range(lo, hi + 1))
+            else:
+                out.extend(range(lo, hi - 1, -1))
+            continue
+        try:
+            out.append(int(tok))
+        except ValueError:
+            pass
+    return out
+
+def expand_ids_spec(spec: Any) -> List[int]:
+    """
+    兼容原有写法与字符串写法的兜底解析（不依赖源码抓取）：
+      - int
+      - List[int]
+      - 字符串（逗号+横杠区间），如 "2001-2008,3002,3010-3012"
+      - List[str|int]（元素可含逗号/横杠）
+    """
+    def parse_token(tok: str) -> List[int]:
+        tok = tok.strip()
+        if not tok:
+            return []
+        m = re.fullmatch(r'(\d+)-(\d+)', tok)
+        if m:
+            lo, hi = int(m.group(1)), int(m.group(2))
+            if lo <= hi:
+                return list(range(lo, hi + 1))
+            else:
+                return list(range(lo, hi - 1, -1))
+        try:
+            return [int(tok)]
+        except ValueError:
+            return []
+
+    if spec is None:
+        return []
+    if isinstance(spec, int):
+        return [spec]
+    if isinstance(spec, str):
+        out: List[int] = []
+        for t in spec.split(','):
+            out.extend(parse_token(t))
+        return out
+    if isinstance(spec, list):
+        out: List[int] = []
+        for item in spec:
+            if isinstance(item, int):
+                out.append(item)
+            elif isinstance(item, str):
+                for t in item.split(','):
+                    out.extend(parse_token(t))
+        return out
+    return []
 
 def ensure_dir(path: str):
     if not os.path.exists(path):
@@ -234,28 +343,32 @@ def main():
                 print(line)
     else:
         # === 指定输出模式：仅打印；按 GE/GA 分组 ===
-        # 先建 id -> (namemap, name) 的索引，便于 O(1) 查找
         ge_index = {i: (nm, n) for (i, nm, n) in ge_records}
         ga_index = {i: (nm, n) for (i, nm, n) in ga_records}
 
-        if not SPECIFY_BUFFIDS and not SPECIFY_SKILLIDS:
+        # 先尝试从源码抓字面量（支持裸写 2001-2008），失败则回退到常规解析
+        buff_lit = _read_var_list_literal_from_source("SPECIFY_BUFFIDS") if READ_SPEC_FROM_SOURCE else None
+        skill_lit = _read_var_list_literal_from_source("SPECIFY_SKILLIDS") if READ_SPEC_FROM_SOURCE else None
+        buff_ids = expand_ids_from_literal_text(buff_lit) if buff_lit is not None else expand_ids_spec(SPECIFY_BUFFIDS)
+        skill_ids = expand_ids_from_literal_text(skill_lit) if skill_lit is not None else expand_ids_spec(SPECIFY_SKILLIDS)
+
+        if not buff_ids and not skill_ids:
             print("[指定输出模式] 请在配置区填写 SPECIFY_BUFFIDS 或 SPECIFY_SKILLIDS（至少一个）。")
         else:
-            if SPECIFY_BUFFIDS:
+            if buff_ids:
                 print("GE：")
-                # 按你输入的顺序输出
-                for _id in SPECIFY_BUFFIDS:
+                for _id in buff_ids:  # ← 用解析后的列表
                     hit = ge_index.get(_id)
                     if hit:
                         nm, n = hit
                         full_c = f"{nm}.{n}_C"
-                        print(f'    "{_id}","{full_c}"')   # 找到：带引号，无逗号
+                        print(f'    "{_id}","{full_c}"')
                     else:
-                        print(f"    [未找到指定 buffid：{_id}]")  # 未找到：不带引号
+                        print(f"    [未找到指定 buffid：{_id}]")
 
-            if SPECIFY_SKILLIDS:
+            if skill_ids:
                 print("GA：")
-                for _id in SPECIFY_SKILLIDS:
+                for _id in skill_ids:  # ← 用解析后的列表
                     hit = ga_index.get(_id)
                     if hit:
                         nm, n = hit

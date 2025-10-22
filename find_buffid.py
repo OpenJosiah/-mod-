@@ -11,16 +11,19 @@ from typing import Any, Iterable, List, Set, Dict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ========= 顶部配置（你主要改这里） =========
-TARGET_BUFF_ID: int = 202572455         # 目标 buffid（命令行第1参可覆盖）
-TOP_N_PRINT: int = 11               # 控制台仅打印前 N 条（命令行第2参可覆盖）
+TARGET_BUFF_ID: int = 835008         # 目标 buffid（命令行第1参可覆盖）
+TOP_N_PRINT: int = 3               # 控制台仅打印前 N 条（命令行第2参可覆盖）
 SAVE_OUTPUT: bool = False            # ←← 开关：是否把“全部命中列表”保存成 JSON 文件
 
 # 并行线程数（I/O 密集）
 MAX_WORKERS = min(32, (os.cpu_count() or 4) * 2)
 
+# ========= 顶部配置（你主要改这里） =========
+SCAN_SELF_BUFF: bool = True        # ←← 是否扫描“Buff本身所在文件（JHGameplayEffectUIData 里的 Id）”
+
 # 搜索目录（递归）
 SEARCH_DIRS: List[Path] = [
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills"),
 ]
 
 # 多前缀（例：["GE","BP"]）；留空 [] 表示不限前缀，匹配所有 .json
@@ -181,6 +184,43 @@ def file_contains_buffid(path: Path, target: int) -> bool:
     # 未命中则深度遍历整棵 JSON
     return node_contains_target_buff(obj, target)
 
+def file_is_self_buff(path: Path, target: int) -> bool:
+    """
+    判断该 JSON 是否为“Buff 本身定义文件”：
+    目标：Exports[*] 中的 NormalExport，ObjectName 类似 "JHGameplayEffectUIData_..."，
+         其 Data 列表里存在 IntPropertyData 节点：Name == "Id" 且 Value == target
+    """
+    obj = load_json_loose(path)
+    if obj is None:
+        return False
+
+    exps = exports_from_root(obj)
+    if not exps:
+        return False
+
+    # 与原习惯一致：从第三项开始检查
+    for exp in exps[2:]:
+        if not isinstance(exp, dict):
+            continue
+        obj_name = exp.get("ObjectName")
+        if not isinstance(obj_name, str):
+            continue
+        if not obj_name.startswith("JHGameplayEffectUIData"):
+            continue
+
+        data = exp.get("Data")
+        if not isinstance(data, list):
+            continue
+
+        for it in data:
+            if isinstance(it, dict):
+                # 结构示例：{"$type":"...IntPropertyData...", "Name":"Id", "Value":2593021, ...}
+                name = it.get("Name")
+                if isinstance(name, str) and _ci_eq(name, "Id"):
+                    v = it.get("Value")
+                    if isinstance(v, int) and v == target:
+                        return True
+    return False
 
 # ---------- 主流程 ----------
 def main():
@@ -191,7 +231,8 @@ def main():
         print("未找到匹配的 JSON 文件。")
         return
 
-    matches: List[Path] = []
+    # 先找“引用该 Buff 的文件”（原逻辑不变）
+    ref_matches: List[Path] = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
         fut_map = {ex.submit(file_contains_buffid, fp, TARGET_BUFF_ID): fp for fp in files}
         for fut in as_completed(fut_map):
@@ -202,27 +243,51 @@ def main():
             except Exception:
                 ok = False
             if ok:
-                matches.append(fp)
+                ref_matches.append(fp)
 
-    matches_sorted = sorted(matches, key=lambda p: str(p))
+    # 可选：找“Buff 自身定义文件”
+    self_matches: List[Path] = []
+    if SCAN_SELF_BUFF:
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
+            fut_map2 = {ex.submit(file_is_self_buff, fp, TARGET_BUFF_ID): fp for fp in files}
+            for fut in as_completed(fut_map2):
+                fp = fut_map2[fut]
+                ok = False
+                try:
+                    ok = fut.result()
+                except Exception:
+                    ok = False
+                if ok:
+                    self_matches.append(fp)
 
-    # 没有命中：直接提示并结束（不保存文件）
-    if not matches_sorted:
-        print(f"未找到包含 buffid {TARGET_BUFF_ID} 的文件。")
+    ref_set, self_set = set(ref_matches), set(self_matches)
+    any_found = bool(ref_set or self_set)
+
+    if not any_found:
+        print(f"未找到与 buffid {TARGET_BUFF_ID} 相关的文件。")
         return
 
-    # 有命中：展示前 N 条
+    # 打印结果：分两类；“引用文件”去掉“自身文件”以避免重复
     print(f"目标 buffid: {TARGET_BUFF_ID}")
-    print(f"共命中 {len(matches_sorted)} 个文件。前 {TOP_N_PRINT} 个示例：")
-    for i, p in enumerate(matches_sorted[:TOP_N_PRINT], 1):
+
+    if SCAN_SELF_BUFF:
+        self_sorted = sorted(self_set, key=lambda p: str(p))
+        print(f"【Buff自身文件】共命中 {len(self_sorted)} 个。前 {TOP_N_PRINT} 个示例：")
+        for i, p in enumerate(self_sorted[:TOP_N_PRINT], 1):
+            print(f"{i}. {p}")
+
+    ref_only_sorted = sorted(ref_set - self_set, key=lambda p: str(p))
+    print(f"【引用到该Buff的文件】共命中 {len(ref_only_sorted)} 个。前 {TOP_N_PRINT} 个示例：")
+    for i, p in enumerate(ref_only_sorted[:TOP_N_PRINT], 1):
         print(f"{i}. {p}")
 
-    # 可选保存：仅当 SAVE_OUTPUT=True
+    # SAVE_OUTPUT 行为保持原样：合并写出（保持兼容性）
     if SAVE_OUTPUT:
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         out_path = OUT_DIR / f"buffid_{TARGET_BUFF_ID}_matches.json"
+        all_sorted = sorted(ref_set | self_set, key=lambda p: str(p))
         with out_path.open("w", encoding="utf-8") as f:
-            json.dump([str(p) for p in matches_sorted], f, ensure_ascii=False, indent=2)
+            json.dump([str(p) for p in all_sorted], f, ensure_ascii=False, indent=2)
         print(f"\n已写出全部命中路径到：{out_path}")
 
 if __name__ == "__main__":

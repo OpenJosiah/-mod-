@@ -1637,13 +1637,6 @@
         "DuplicationIndex": 0,
         "IsZero": false,
         "Value": "EGEExtendReq_AttrCheckType::AttributeMin"
-      },
-      {
-        "$type": "UAssetAPI.PropertyTypes.Objects.IntPropertyData, UAssetAPI",
-        "Name": "StackCount",
-        "DuplicationIndex": 0,
-        "IsZero": false,
-        "Value": 1
       }
     ],
     "ObjectName": "JHGEExtReq_ActivedEffectId_0",
@@ -4571,13 +4564,6 @@
         "Name": "Stack",
         "DuplicationIndex": 0,
         "IsZero": false
-      },
-      {
-        "$type": "UAssetAPI.PropertyTypes.Objects.IntPropertyData, UAssetAPI",
-        "Name": "Stack",
-        "DuplicationIndex": 0,
-        "IsZero": false,
-        "Value": 1
       }
     ],
     "ObjectName": "JHGEExtAct_ApplyEffectIdRelGridRange_0",

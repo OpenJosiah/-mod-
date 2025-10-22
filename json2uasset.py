@@ -13,11 +13,11 @@ MODE = "all"
 SKIP_POLICY = "mtime"            # "none" 全部重建；"exists" 目标存在即跳过；"mtime" JSON 更新才重建
 
 # 主文件夹路径
-ROOT_DIR = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Tables")
+ROOT_DIR = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills")
 # Single文件路径
 SINGLE_JSON = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Tables\Buffs.json")
 
-SUB_ENABLED = False  # 是否启用副文件夹遍历
+SUB_ENABLED = True  # 是否启用副文件夹遍历
 SUB_DIRS = [
     Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Tables"),
 ]
@@ -28,7 +28,7 @@ OUT_ROOT = Path(r"D:\Python\pythonProject1\Files\yijian_mod_creat\outputfiles")
 DEFAULT_OUTPUT_EXT = ".uasset"   # 需要 .umap 时改为 ".umap"
 MAX_WORKERS = 8                  # 并行数
 
-WRITE_ERROR_LOG = True
+WRITE_ERROR_LOG = False
 ERROR_LOG_PATH = Path.cwd() / f"json2uasset_errors_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
 # 仅用于“错误文件名清单”（当错误数>10时才会生成）
 ERROR_FILES_TXT = Path.cwd() / f"json2uasset_error_files_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"

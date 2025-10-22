@@ -9,12 +9,17 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ===== 主根目录 =====
-ROOT_DIR = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Tables")
+ROOT_DIR = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills")
 
 # 副文件夹支持（True 启用，False 关闭）
 SUB_ENABLED = True
 SUB_DIRS = [
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Tables"),
     Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Maps"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Tables"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH_And_FuLong\Wandering_Sword\Content\JH\Maps"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH_And_FuLong\Wandering_Sword\Content\JH\Skills"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH_And_FuLong\Wandering_Sword\Content\JH\Tables"),
 ]
 
 # 始终删除 .bak；是否删除 .json
