@@ -4613,17 +4613,17 @@
         "Name": "TeamTargetType",
         "DuplicationIndex": 0,
         "IsZero": false,
-        "Value": "ETeamTargetType::UseFriend"
+        "Value": "ETeamTargetType::UseEnemy"
       },
       {
         "$type": "UAssetAPI.PropertyTypes.Objects.EnumPropertyData, UAssetAPI",
         "EnumType": "EEventTargetType",
         "InnerType": null,
-        "Name": "TeamTargetType",
+        "Name": "EventTargetType",
         "DuplicationIndex": 0,
         "IsZero": false,
-        "Value": "ETeamTargetType::All"
-      },
+        "Value": "EEventTargetType::Target"
+        },
       {
         "$type": "UAssetAPI.PropertyTypes.Objects.IntPropertyData, UAssetAPI",
         "Name": "BuffId",

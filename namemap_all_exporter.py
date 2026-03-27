@@ -20,7 +20,7 @@ ENABLE_SUBFOLDERS = True  # True 启用副文件夹；False 只扫主文件夹
 SUB_FOLDERS = [
     Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Core"),
     Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Skills"),
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Skills"),
 ]
 
 # 只搜指定前缀文件（启用时，仅遍历以这些前缀开头的 .json）

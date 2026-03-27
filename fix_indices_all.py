@@ -3,7 +3,7 @@
 一、总体说明
 - S1 功能（概述）：补齐 Imports、统一目标函数 Import 的 OuterIndex、Exports[3:] 标准化重命名、修正索引、补齐 NameMap、可备份与目录遍历。
 - S2 功能（概述）：重排 Name，采集并回填三类结构引用关系，按规则设置 OuterIndex，支持“索引平移”，末尾进行各类“终态修正”，打印处理报告并落盘。
-
+                 支持部分特例，如 StructType 含 GameplayTag 的结构特例 的CBSD引用。
 二、使用方式
 - 修改下方【统一配置区】：
   * UNIFIED_ENABLE_DIR_TRAVERSAL：True 开目录递归；False 仅处理 UNIFIED_INPUT_PATH 单文件。
@@ -35,9 +35,13 @@ from collections import defaultdict, Counter
 
 # ---- 扫描清单（可混合：目录或单个 .json 文件）----
 UNIFIED_SCAN_DIRS: List[str] = [
-    r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills\Item\ChangShengGuan\ChangShengGuan_BD.json",
+    #r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Skills\0_Effect\HYTY",
+    #r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Skills\0_Effect\GE_HYDQ_test.json",
+    #r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Skills\0_Effect\GE_HYDQ_test4Enemy.json",
+
+    r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Skills\Item\AAA_ShangCengXuShi",
 ]
-UNIFIED_FILENAME_PREFIXES: Tuple[str, ...] = ("GE",)  # ()/[] 表示不过滤前缀
+UNIFIED_FILENAME_PREFIXES: Tuple[str, ...] = ()  # ()/[] 表示不过滤前缀
 UNIFIED_PREFIX_CASE_SENSITIVE = True                  # 是否匹配大小写
 
 # ---- 输出策略 ----
@@ -48,6 +52,10 @@ UNIFIED_ENABLE_BACKUP = False                    # 仅在覆盖源文件时有�
 # ---- S1 依赖文件 ----
 S1_MAIN_IMPORTS_MAP_PATH = r"D:\Python\pythonProject1\Files\yijian_mod_creat\outputfiles\fc_main_imports.json"
 S1_NAMEMAP_TXT = Path(r"D:\Python\pythonProject1\Files\yijian_mod_creat\outputfiles\namemap_all.txt")
+# [新增] GA 专用 NameMap 总表 + 开关（默认关闭）
+S1_NAMEMAP_GA_TXT = Path(r"D:\Python\pythonProject1\Files\yijian_mod_creat\outputfiles\namemap_all_GA.txt")
+S1_ENABLE_GA_NAMEMAP_TABLE = True
+
 S1_TARGET_PREFIXES = ("JHGEExtAct_", "JHExecutionPhase_", "JHGEExtReq_")
 
 # ---- S2 行为开关 ----
@@ -226,8 +234,37 @@ def s1_get_exports_list(data: Dict[str, Any]) -> List[Dict[str, Any]]:
     return res
 
 def s1_base_from_object_name(obj_name: str) -> str:
-    m = re.match(r"^(.*?)(?:_\d+)?$", obj_name)
-    return m.group(1) if m else obj_name
+    # 链型结构只保留最后一段真函数名：
+    # 例如 A.B.C.RealFunc_0 -> RealFunc
+    if not isinstance(obj_name, str) or not obj_name:
+        return obj_name
+
+    real_name = obj_name.rsplit(".", 1)[-1]
+    m = re.match(r"^(.*?)(?:_\d+)?$", real_name)
+    return m.group(1) if m else real_name
+
+def s1_export_has_gameplaytag_struct(exp: Dict[str, Any]) -> bool:
+    """
+    判断一个 Export 是否为 Tag 相关：
+    规则：其 Data 中只要存在 StructPropertyData，且 StructType 包含 'GameplayTag'，
+    就视为 Tag 相关（如 GameplayTag / GameplayTagContainer）。
+    """
+    data_list = exp.get("Data")
+    if not isinstance(data_list, list):
+        return False
+
+    for item in data_list:
+        if not isinstance(item, dict):
+            continue
+
+        if item.get("$type") != "UAssetAPI.PropertyTypes.Structs.StructPropertyData, UAssetAPI":
+            continue
+
+        struct_type = item.get("StructType")
+        if isinstance(struct_type, str) and "GameplayTag" in struct_type:
+            return True
+
+    return False
 
 def s1_dedupe_export_object_names(exports: List[Dict[str, Any]]) -> List[Tuple[int, str, str]]:
     groups: Dict[str, List[int]] = {}
@@ -384,7 +421,15 @@ def s1_load_lines(path: Path) -> List[str]:
                 lines.append(s)
     return lines
 
-def s1_process_data_inplace(data: Dict[str, Any]) -> List[str]:
+def s1_is_ga_file(src_path: Optional[str]) -> bool:
+    """GA 文件判定：文件名（不含路径）以 'GA' 开头。"""
+    if not src_path:
+        return False
+    base = os.path.basename(src_path)
+    stem, _ = os.path.splitext(base)
+    return stem.startswith("GA")
+
+def s1_process_data_inplace(data: Dict[str, Any], src_path: Optional[str] = None) -> List[str]:
     """
     按原 S1 逻辑就地处理 data；返回日志行（打印友好）。
     """
@@ -438,6 +483,16 @@ def s1_process_data_inplace(data: Dict[str, Any]) -> List[str]:
         base = s1_base_from_object_name(obj_name)
         non_default = base
         default_name = f"Default__{base}"
+        # --- 特例：结构中含 GameplayTag / GameplayTagContainer 的函数 ---
+        # 若该 Export 的 Data 中存在 StructPropertyData，且 StructType 包含 'GameplayTag'，
+        # 则其 CreateBeforeSerializationDependencies 必须引用 Import: GameplayTag
+        if s1_export_has_gameplaytag_struct(exp):
+            gt_idx = import_idx.get("GameplayTag")
+            if gt_idx is None:
+                raise RuntimeError(
+                    f"缺少 Import 'GameplayTag'：{non_default} 需要其作为 CreateBeforeSerializationDependencies"
+                )
+            exp["CreateBeforeSerializationDependencies"] = [gt_idx]
 
         idx_class = import_idx.get(non_default)
         idx_template = import_idx.get(default_name)
@@ -468,8 +523,13 @@ def s1_process_data_inplace(data: Dict[str, Any]) -> List[str]:
         if isinstance(cn, str) and cn: nm_from_imports.append(cn)
     added1 = s1_ensure_strings_in_namemap(data, nm_from_imports)
 
+    # [新增] GA 文件可选使用 GA 总表；默认关闭时仍沿用原总表，保证行为不变
+    table_path = S1_NAMEMAP_TXT
+    if S1_ENABLE_GA_NAMEMAP_TABLE and s1_is_ga_file(src_path):
+        table_path = S1_NAMEMAP_GA_TXT
+
     try:
-        nm_lines = s1_load_lines(S1_NAMEMAP_TXT)
+        nm_lines = s1_load_lines(table_path)
     except Exception as e:
         nm_lines = []
         logs.append(f"[S1/NameMap] 加载总表失败（{e}），跳过总表对比。")
@@ -759,6 +819,88 @@ def s2_find_ref_indices_in_export(export_obj: Dict[str, Any]) -> List[int]:
                 if s2_is_positive_int_no_bool(v): refs.append(v)
     return s2_dedup_keep_order(refs)
 
+def s2_find_self_references(exports: List[Any], start_idx: int = 2) -> List[int]:
+    """
+    检测三类结构中的自指：
+    若 export#N 的三类结构引用里包含 N，则记为自指。
+    返回所有发生自指的 export 序号列表（去重、升序）。
+    """
+    hits: List[int] = []
+    total = len(exports)
+
+    for idx in range(start_idx, total):
+        export_no = idx + 1
+        refs = s2_find_ref_indices_in_export(exports[idx])
+        if export_no in refs:
+            hits.append(export_no)
+
+    return sorted(set(hits))
+
+def s2_find_recursive_parent_self_refs(exports: List[Any], start_idx: int = 2) -> List[int]:
+    """
+    检测“母结构递归型自指”：
+    若 export#P 经由三类结构引用链（长度 >= 2）可再次回到 export#P，
+    则认为 export#P 存在母结构自指。
+
+    例如：
+      P -> C1 -> P
+      P -> C1 -> C2 -> P
+      P -> C1 -> C2 -> C3 -> P
+    都算命中。
+
+    直接自指（P -> P）不在这里处理，交由 s2_find_self_references()。
+    返回所有命中的母结构 export 序号（去重、升序）。
+    """
+    total = len(exports)
+    ref_map: Dict[int, List[int]] = {}
+
+    # 先缓存每个 export 的三类结构引用
+    for idx in range(start_idx, total):
+        export_no = idx + 1
+        ref_map[export_no] = s2_find_ref_indices_in_export(exports[idx])
+
+    hits: List[int] = []
+
+    for parent_no in sorted(ref_map.keys()):
+        direct_children = [x for x in ref_map[parent_no] if x != parent_no]
+
+        # 没有子结构，或只有直接自指，不需要继续
+        if not direct_children:
+            continue
+
+        visited: Set[int] = set()
+        stack: List[int] = list(direct_children)
+
+        found = False
+        while stack:
+            cur = stack.pop()
+
+            if cur == parent_no:
+                found = True
+                break
+
+            if cur in visited:
+                continue
+            visited.add(cur)
+
+            # 只有出现在 ref_map 中的节点，才算“可继续按三类结构展开”
+            # 不在 ref_map 中，说明它不属于可继续遍历的三类结构节点，停止这条链
+            next_refs = ref_map.get(cur, [])
+            for nxt in next_refs:
+                if nxt == parent_no:
+                    found = True
+                    break
+                if nxt not in visited and nxt in ref_map:
+                    stack.append(nxt)
+
+            if found:
+                break
+
+        if found:
+            hits.append(parent_no)
+
+    return sorted(set(hits))
+
 def s2_apply_shift_in_jhextend(exp1: Dict[str, Any], shift, hit_deleted) -> Tuple[int, List[int]]:
     data = exp1.get("Data", [])
     if not isinstance(data, list): return 0, []
@@ -844,9 +986,9 @@ def s2_apply_shift_in_three_structs(exports: List[Any], shift, hit_deleted, star
                             objp["Value"] = newv; changed += 1
     return changed, hits
 
-def s2_process_data_inplace(doc: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+def s2_process_data_inplace(doc: Dict[str, Any]) -> Tuple[List[str], List[str], List[int], List[int]]:
     """
-    返回：(lines, backfill_blocks) —— 与原 S2 行为一致
+    返回：(lines, backfill_blocks, self_ref_exports, recursive_parent_self_ref_exports)
     """
     lines: List[str] = []
     backfill_blocks: List[str] = []
@@ -854,7 +996,7 @@ def s2_process_data_inplace(doc: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     exports = doc.get("Exports") or doc.get("exports")
     if not isinstance(exports, list) or len(exports) < 2:
         lines.append("警告：Exports 不足 2 项，未处理。")
-        return lines, backfill_blocks
+        return lines, backfill_blocks, [], []
 
     total = len(exports)
 
@@ -893,6 +1035,10 @@ def s2_process_data_inplace(doc: Dict[str, Any]) -> Tuple[List[str], List[str]]:
                 lst = referenced_by[r]
                 if export_no not in lst:
                     lst.append(export_no)
+    # 2B) 检测三类结构自指
+    self_ref_exports = s2_find_self_references(exports, start_idx=2)
+    # 2C) 检测递归型母结构自指（母 -> 子 -> ... -> 母）
+    recursive_parent_self_ref_exports = s2_find_recursive_parent_self_refs(exports, start_idx=2)
 
     # 3) export[1]：CBSD 清理并覆盖
     exp1 = exports[1]
@@ -1032,7 +1178,7 @@ def s2_process_data_inplace(doc: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     if deprecated:
         lines.append(f"[弃用] 未被三类引用且不在JHExt（从export#3起）：{deprecated}")
 
-    return lines, backfill_blocks
+    return lines, backfill_blocks, self_ref_exports, recursive_parent_self_ref_exports
 
 def s2_write_full_report_if_needed(all_lines: List[str], out_dir: str) -> str:
     try:
@@ -1060,7 +1206,7 @@ def process_one_file_unified(src_path: str, out_path: str) -> None:
         _maybe_backup(src_path)
 
     # ---------- S1 ----------
-    s1_logs = s1_process_data_inplace(data)
+    s1_logs = s1_process_data_inplace(data, src_path=src_path)
 
     # 先按策略写出 S1 结果（S2 将以此为输入继续加工）
     s1_out_path = out_path
@@ -1078,7 +1224,7 @@ def process_one_file_unified(src_path: str, out_path: str) -> None:
     # ---------- S2 ----------
     S2_WARNINGS.clear()
     doc = _load_json(s1_out_path)  # 以 S1 结果为输入
-    lines, backfills = s2_process_data_inplace(doc)
+    lines, backfills, self_ref_exports, recursive_parent_self_ref_exports = s2_process_data_inplace(doc)
 
     # --- 再打印 S2 报告 ---
     print("=== S2 处理报告 ===")
@@ -1092,10 +1238,24 @@ def process_one_file_unified(src_path: str, out_path: str) -> None:
         print("[回填统计] 0 个")
 
     print("\n=== S2 警告汇总 ===")
+    has_warning = False
+
     if S2_WARNINGS:
+        has_warning = True
         for w in S2_WARNINGS:
             print(w)
-    else:
+
+    if self_ref_exports:
+        has_warning = True
+        print(f"[自指警告] 文件存在三类结构直接自指：{src_path}")
+        print(f"[自指警告] 直接自指导出序号：{self_ref_exports}")
+
+    if recursive_parent_self_ref_exports:
+        has_warning = True
+        print(f"[递归自指警告] 文件存在母结构递归型自指：{src_path}")
+        print(f"[递归自指警告] 命中的母结构序号：{recursive_parent_self_ref_exports}")
+
+    if not has_warning:
         print("无警告")
 
     # 可选：写完整报告（S1→S2 顺序；完整报告仍可包含全部回填）
@@ -1109,9 +1269,23 @@ def process_one_file_unified(src_path: str, out_path: str) -> None:
             all_lines.append(f"[回填统计] 共 {len(backfills)} 个")
             all_lines.extend(backfills)  # 完整报告保留全部，如需也改成前3个可把这一行切片为 [:3]
         all_lines.append("\n=== 警告汇总 ===")
+        has_warning_in_report = False
+
         if S2_WARNINGS:
+            has_warning_in_report = True
             all_lines.extend(S2_WARNINGS)
-        else:
+
+        if self_ref_exports:
+            has_warning_in_report = True
+            all_lines.append(f"[自指警告] 文件存在三类结构自指：{src_path}")
+            all_lines.append(f"[自指警告] 自指导出序号：{self_ref_exports}")
+
+        if recursive_parent_self_ref_exports:
+            has_warning_in_report = True
+            all_lines.append(f"[递归自指警告] 文件存在母结构递归型自指：{src_path}")
+            all_lines.append(f"[递归自指警告] 命中的母结构序号：{recursive_parent_self_ref_exports}")
+
+        if not has_warning_in_report:
             all_lines.append("无警告")
         report_path = s2_write_full_report_if_needed(all_lines, str(UNIFIED_OUTPUT_DIR))
         if report_path:

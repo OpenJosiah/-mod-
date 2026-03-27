@@ -13,13 +13,16 @@ MODE = "all"
 SKIP_POLICY = "mtime"            # "none" 全部重建；"exists" 目标存在即跳过；"mtime" JSON 更新才重建
 
 # 主文件夹路径
-ROOT_DIR = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills")
+ROOT_DIR = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Skills")
 # Single文件路径
 SINGLE_JSON = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Tables\Buffs.json")
 
 SUB_ENABLED = True  # 是否启用副文件夹遍历
 SUB_DIRS = [
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Tables"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Maps"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Tables"),
+
+    #Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Tables"),
 ]
 
 USE_OUTDIR = False  # False=就地输出；True=镜像输出到 OUT_ROOT

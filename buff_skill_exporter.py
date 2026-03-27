@@ -11,15 +11,16 @@
 
 
 import json
+import json5
 import os
 from typing import Any, Dict, Generator, List, Optional, Tuple
 import pandas as pd
 
 # ==== 输入与输出配置 ====
-buffs  = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Tables\Buffs.json"
-skills = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Tables\Skills.json"
+buffs  = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Tables\Buffs.json"
+skills = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Tables\Skills.json"
 
-OUTPUT_XLSX = "buffs和skills.xlsx"
+OUTPUT_XLSX = "buffs和skills_HYDQ.xlsx"
 FIXED_OUTPUT_DIR = r"D:\Python\pythonProject1\Files\yijian_mod_creat\outputfiles"
 OUTPUT_TO_FIXED_DIR = True  # True: 输出到指定路径；False: 输出到程序当前目录
 
@@ -190,13 +191,21 @@ def main():
     if not os.path.isfile(buffs):
         raise FileNotFoundError(f"找不到输入文件：{buffs}")
     with open(buffs, "r", encoding="utf-8") as f:
-        buffs_data = json.load(f)
+        try:
+            buffs_data = json.load(f)
+        except json.JSONDecodeError:
+            f.seek(0)
+            buffs_data = json5.load(f)
     buff_rows = collect_buffs(buffs_data)
 
     if not os.path.isfile(skills):
         raise FileNotFoundError(f"找不到输入文件：{skills}")
     with open(skills, "r", encoding="utf-8") as f:
-        skills_data = json.load(f)
+        try:
+            skills_data = json.load(f)
+        except json.JSONDecodeError:
+            f.seek(0)
+            skills_data = json5.load(f)
     skill_rows = collect_skills(skills_data)
 
     out_dir = FIXED_OUTPUT_DIR if OUTPUT_TO_FIXED_DIR else os.getcwd()

@@ -29,7 +29,7 @@ ROOT_DIR = Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Skil
 SUPP_ENABLED = True
 SUPP_DIRS = [
     Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Core"),
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Skills"),
     Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills"),
 ]
 

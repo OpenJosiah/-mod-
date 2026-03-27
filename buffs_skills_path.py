@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
 功能：
-- 导出 Buffs / Skills 的ID+基础路径+基础路径_C+Icon系列
-- 可选将新收集到的 full 路径写回到源 JSON 的 NameMap“开头”（比对去重后）
-- ID 选择语法（按出现顺序遍历，支持不连续）：如 "[9990-,8888，111-222,-330]"
-- 支持写 txt（与写回 NameMap 开关互不影响）
+- 按指定 ID 规则，从 Buffs / Skills 中提取 ID、Blueprint、Icon 系列等资源路径
+- 可选将新收集到的路径写回源 JSON 的 NameMap，并可指定写回到某个现有条目上方；未指定时默认写到最上方
+- ID 选择语法按条目在 JSON 中的出现顺序生效，支持单个、区间、开区间及混合写法，如 "[9990-,8888,111-222,-330]"
+- 支持导出 txt，且导出 txt 与写回 NameMap 两个开关互不影响
 """
 
 import json, os, sys, argparse
@@ -12,15 +12,15 @@ from typing import Any, List, Tuple, Optional, Iterable, Set, Dict
 
 # ====================== 顶部总开关（你改这里即可） ======================
 # 模式：0 = 同时导出 skills 与 buffs；1 = 仅 skills；2 = 仅 buffs
-MODE_OVERRIDE: Optional[int] = 0
+MODE_OVERRIDE: Optional[int] = 2
 
 # —— 新的 ID 选择语法（字符串，支持英文逗号和中文逗号混用；见上方说明）——
 BUFFS_SPEC: Optional[str]  = r"[9990-]"   # 示例，可改为 None 使用命令行
 SKILLS_SPEC: Optional[str] = r"[999-]"          # 示例，可改为 None 使用命令行
 
 # —— 输入控制——
-DEFAULT_BUFFS_JSON = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Tables\Buffs.json"
-DEFAULT_SKILLS_JSON = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Tables\Skills.json"
+DEFAULT_BUFFS_JSON = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Tables\Buffs.json"
+DEFAULT_SKILLS_JSON = r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Tables\Skills.json"
 
 # —— 输出控制、输出路径——
 FIXED_OUTPUT_DIR    = r"D:\Python\pythonProject1\Files\yijian_mod_creat\outputfiles"
@@ -28,6 +28,11 @@ OUTPUT_TO_FIXED_DIR = False  # True: 输出到 FIXED_OUTPUT_DIR；False: 输出�
 
 # —— 新增：是否把新 full 名写回源 JSON 的 NameMap“开头”）——
 WRITE_BACK_NAMEMAP  = True
+# —— 新增：NameMap 写回位置；指定“写到哪个条目上方”，未指定则仍写到最上方 ——
+NAMEMAP_INSERT_BEFORE: Optional[str] = "2622998"
+# 例如：
+# NAMEMAP_INSERT_BEFORE = "2622998"
+# NAMEMAP_INSERT_BEFORE = "/Game/JH/Skills/0_Effect/GE_HYDQ_test4Enemy"
 # =====================================================================
 
 # ===== 常量 =====
@@ -516,24 +521,36 @@ def build_names_for_writeback(
 
     return names
 
-def prepend_names_to_namemap(data: Any, names: List[str]) -> int:
+def prepend_names_to_namemap(data: Any, names: List[str], insert_before: Optional[str] = None) -> int:
     """
-    将 names 依序插入到 data["NameMap"] 的“开头”（若无则创建）。
+    将 names 依序插入到 data["NameMap"] 中：
+    - 若 insert_before 为有效字符串，且能在 NameMap 中找到“完全相等”的条目，
+      则插入到该条目上方；
+    - 否则仍按原逻辑插入到开头。
     names 已经与原 NameMap 去重过；此处仍做一次保险去重。
     返回插入条数。
     """
     if not isinstance(data, dict):
         return 0
+
     nm = data.get("NameMap")
     if not isinstance(nm, list):
         nm = []
         data["NameMap"] = nm
+
     existing: Set[str] = {x for x in nm if _valid_str(x)}
     to_add: List[str] = [x for x in names if _valid_str(x) and x not in existing]
     if not to_add:
         return 0
-    # 开头插入，保持收集顺序在前
-    data["NameMap"] = to_add + nm
+
+    insert_idx = 0  # 默认仍写到最上方
+    if _valid_str(insert_before):
+        for idx, item in enumerate(nm):
+            if item == insert_before:
+                insert_idx = idx
+                break
+
+    data["NameMap"] = nm[:insert_idx] + to_add + nm[insert_idx:]
     return len(to_add)
 
 def main():
@@ -580,7 +597,7 @@ def main():
             nm_seen = extract_namemap_set(data_buffs)
             # 关键：用 “rows_buffs_all” 按 ID 分组生成写回顺序（ID -> full...）
             to_write = build_names_for_writeback(rows_buffs_all, nm_seen, is_buffs=True)
-            added = prepend_names_to_namemap(data_buffs, to_write)
+            added = prepend_names_to_namemap(data_buffs, to_write, NAMEMAP_INSERT_BEFORE)
             if added > 0:
                 save_json(args.buffs_json, data_buffs)
                 print(f"Buffs：已向 NameMap 开头插入 {added} 条并写回 {args.buffs_json}")
@@ -598,7 +615,7 @@ def main():
         if write_back:
             nm_seen = extract_namemap_set(data_skills)
             to_write = build_names_for_writeback(rows_skills_all, nm_seen, is_buffs=False)
-            added = prepend_names_to_namemap(data_skills, to_write)
+            added = prepend_names_to_namemap(data_skills, to_write, NAMEMAP_INSERT_BEFORE)
             if added > 0:
                 save_json(args.skills_json, data_skills)
                 print(f"Skills：已向 NameMap 开头插入 {added} 条并写回 {args.skills_json}")

@@ -15,6 +15,8 @@ import re
 import json
 import sys
 import copy
+import tkinter as tk
+from tkinter import scrolledtext, ttk
 from typing import Any, Dict, List, Set, Iterable, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -32,7 +34,7 @@ DO_SCAN_AND_EXPORT  = False   # True：扫描+导出；False：直接进入交�
 SEARCH_DIRS = [
     r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Skills",
     r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Core",
-    r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH",
+    r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ",
 ]
 FILENAME_PREFIXES = ["GE"]     # 扫描文件名前缀（如 "GE*.json"）
 FILE_EXT = ".json"             # 文件扩展名筛选
@@ -282,7 +284,6 @@ def parse_file_build_index(path: str) -> Dict[str, Any]:
     返回：{ pure_fn: { "blocks": {key_str: block},
                       "orders": [ [key_str,...], ... ],
                       "first_template": dict or None } }
-    - first_template：该文件内该主函数“遇到的第一个 NormalExport”（深拷贝）
     """
     obj = load_json_loose(path)
     if obj is None:
@@ -300,7 +301,7 @@ def parse_file_build_index(path: str) -> Dict[str, Any]:
         if not pure:
             continue
 
-        # 先记录首个模板（只要纯净名匹配、且还没存过）
+        # 先记录首个模板
         if pure not in per_fn_first_tpl:
             per_fn_first_tpl[pure] = copy.deepcopy(ex)
 
@@ -324,7 +325,7 @@ def parse_file_build_index(path: str) -> Dict[str, Any]:
         out[pure_fn] = {
             "blocks": per_fn_blocks.get(pure_fn, {}),
             "orders": per_fn_orders.get(pure_fn, []),
-            "first_template": per_fn_first_tpl.get(pure_fn)  # 可能为 None
+            "first_template": per_fn_first_tpl.get(pure_fn)
         }
     return out
 
@@ -363,7 +364,6 @@ def collect_main_imports(files: List[str], main_set: Set[str]) -> Dict[str, List
 # ======================================================================
 
 def interactive_cli(mapping: Dict[str, Any]):
-    """命令行交互：打印模板本体（不带外层主函数键）。"""
     print("【交互模式-命令行】回车退出。")
     while True:
         try:
@@ -379,104 +379,163 @@ def interactive_cli(mapping: Dict[str, Any]):
         else:
             print("未找到。")
 
-def interactive_gui(mapping: Dict[str, Any]):
-    """Tkinter 窗口：可下拉选择/模糊搜索主函数，显示模板，清空。"""
-    import tkinter as tk
-    from tkinter import scrolledtext, ttk
 
-    # ——— 读取主函数清单（作为候选） ———
+def interactive_gui(mapping: Dict[str, Any]):
+    """Tkinter 窗口：回归纯净版 (极简商务风格，无图片，高效率)"""
+    # ——— 1. 准备数据 ———
     try:
         candidates = read_main_functions(MAIN_FUNCTIONS_TXT)
     except Exception:
         candidates = []
-    # 兜底：把当前映射里的键也加入候选
     if isinstance(mapping, dict):
         for k in mapping.keys():
             if k not in candidates:
                 candidates.append(k)
     candidates = sorted(set(candidates), key=str.lower)
 
-    # ——— 窗口与样式 ———
+    # ——— 2. 窗口初始化 ———
     root = tk.Tk()
-    root.title("主→次 模板查询")
-    root.geometry("1100x720")  # 更大一点
-    try:
-        root.iconbitmap(default='')  # 可按需设置图标
-    except Exception:
-        pass
+    root.title("主→次 模板查询工具 (Pure Edition)")
 
-    # ttk 样式简单美化
+    # 适中的窗口大小
+    win_w, win_h = 960, 680
+    screen_w = root.winfo_screenwidth()
+    screen_h = root.winfo_screenheight()
+    x_pos = (screen_w - win_w) // 2
+    y_pos = (screen_h - win_h) // 2
+    root.geometry(f"{win_w}x{win_h}+{x_pos}+{y_pos}")
+
+    # ——— 3. 极简样式配置 ———
     style = ttk.Style()
     try:
         style.theme_use('clam')
-    except Exception:
+    except:
         pass
-    style.configure("TLabel",  font=("Microsoft YaHei UI", 10))
-    style.configure("TButton", font=("Microsoft YaHei UI", 10), padding=4)
-    style.configure("TCombobox", font=("Consolas", 11))
-    style.configure("TEntry", font=("Consolas", 11))
 
-    frm_top = ttk.Frame(root)
-    frm_top.pack(fill="x", padx=10, pady=8)
+    # 配色方案 (类 VS Code 浅色主题)
+    COLOR_BG = "#f3f3f3"  # 窗体背景：极淡灰
+    COLOR_FG = "#333333"  # 主要文字：深灰
+    COLOR_WHITE = "#ffffff"  # 内容区：纯白
+    COLOR_ACCENT = "#007acc"  # 强调色：VS Blue
 
-    ttk.Label(frm_top, text="主函数：").pack(side="left")
+    FONT_UI = ("Microsoft YaHei UI", 10)
+    FONT_CODE = ("Consolas", 11)
+
+    root.configure(bg=COLOR_BG)
+
+    # 配置通用组件样式
+    style.configure(".", background=COLOR_BG, foreground=COLOR_FG, font=FONT_UI)
+    style.configure("TLabel", background=COLOR_BG, foreground=COLOR_FG)
+    style.configure("TButton", padding=(12, 6), background="#e1e1e1", borderwidth=1)
+    style.configure("Accent.TButton", padding=(12, 6), background=COLOR_ACCENT, foreground="white", borderwidth=0)
+    style.configure("TCombobox", padding=5, borderwidth=1)
+
+    # ——— 4. 顶部控制栏 ———
+    # 使用 Frame 容器
+    frm_top = tk.Frame(root, bg=COLOR_BG, pady=15, padx=20)
+    frm_top.pack(fill="x", side="top")
+
+    ttk.Label(frm_top, text="主函数名称:").pack(side="left", padx=(0, 10))
 
     var_fn = tk.StringVar()
+    # 搜索框
+    combo = ttk.Combobox(frm_top, textvariable=var_fn, values=candidates, width=50, font=("Consolas", 10))
+    combo.pack(side="left", padx=(0, 15))
+    combo.configure(state="normal")
 
-    # ——— 可下拉 + 可输入的组合框（带右侧“>”下拉箭头） ———
-    combo = ttk.Combobox(frm_top, textvariable=var_fn, values=candidates, width=60)  # 更宽
-    combo.pack(side="left", padx=8)
-    # combo.state(["!disabled", "readonly"])  # 只读下拉；若想可自由输入，注释此行
+    # ——— 5. 中间文本显示区 (纯净布局) ———
+    # 外层容器，负责边距
+    frm_content = tk.Frame(root, bg=COLOR_BG)
+    frm_content.pack(expand=True, fill="both", padx=20, pady=(0, 10))
 
-    # 若你想“既能自由输入又能选择”，用下面两行替换上面的 state 设置：
-    combo.configure(state="normal")               # 允许输入
-    combo['values'] = candidates
+    # 文本框
+    txt = scrolledtext.ScrolledText(
+        frm_content,
+        wrap="none",
+        font=FONT_CODE,
+        bg=COLOR_WHITE,
+        fg="#222222",
+        relief="flat",  # 扁平化，去边框
+        padx=15,
+        pady=15,
+        selectbackground=COLOR_ACCENT,
+        selectforeground=COLOR_WHITE,
+        borderwidth=1  # 极细边框
+    )
+    txt.pack(expand=True, fill="both")
 
-    # 搜索按钮 / 清空按钮
+    # ——— 6. 底部状态栏 ———
+    lbl_status = ttk.Label(root, text="就绪", foreground="#666666", font=("Microsoft YaHei UI", 9))
+    lbl_status.pack(side="bottom", fill="x", padx=20, pady=(0, 10))
+
+    # ——— 功能逻辑 ———
     def do_query():
         key = purify_func_name(sanitize(var_fn.get()))
         vals = mapping.get(key)
+
         txt.config(state="normal")
         txt.delete("1.0", tk.END)
+
         if isinstance(vals, dict):
-            txt.insert(tk.END, json.dumps(vals, ensure_ascii=False, indent=2))
+            # === 核心逻辑：首行不缩进，后续缩进，无尾行 ===
+            raw_str = json.dumps(vals, ensure_ascii=False, indent=2)
+            lines = raw_str.split('\n')
+            if lines:
+                lines = [lines[0]] + [f"\t\t{line}" for line in lines[1:]]
+
+            final_str = "\n".join(lines)
+            txt.insert(tk.END, final_str)
+
+            lbl_status.config(text=f"✅ 查询成功: {key}", foreground="green")
         else:
-            txt.insert(tk.END, "未找到。")
-        txt.config(state="normal")  # 保持可复制
+            txt.insert(tk.END, "未找到结果。")
+            lbl_status.config(text=f"❌ 未找到: {key}", foreground="red")
+
+        txt.config(state="normal")
 
     def do_clear():
         var_fn.set("")
-        # 恢复全量候选
         if combo.cget("state") != "readonly":
             combo['values'] = candidates
         txt.config(state="normal")
         txt.delete("1.0", tk.END)
-        txt.config(state="normal")
+        lbl_status.config(text="已清空", foreground="#666666")
 
-    ttk.Button(frm_top, text="查询", command=do_query).pack(side="left", padx=6)
-    ttk.Button(frm_top, text="清空", command=do_clear).pack(side="left", padx=6)
+    def do_copy():
+        content = txt.get("1.0", "end-1c")
+        if not content: return
+        root.clipboard_clear()
+        root.clipboard_append(content)
+        root.update()
+        lbl_status.config(text="📋 已复制到剪贴板！", foreground=COLOR_ACCENT)
+        root.after(1500, lambda: lbl_status.config(text="就绪", foreground="#666666"))
 
-    # ——— 模糊过滤：在可输入模式下启用（默认 readonly 不会触发过滤） ———
+    # ——— 按钮组 ———
+    # 查询按钮使用强调色
+    btn_query = ttk.Button(frm_top, text="🔍 查询", style="Accent.TButton", command=do_query)
+    btn_query.pack(side="left", padx=5)
+
+    btn_clear = ttk.Button(frm_top, text="🗑️ 清空", command=do_clear)
+    btn_clear.pack(side="left", padx=5)
+
+    ttk.Separator(frm_top, orient="vertical").pack(side="left", padx=15, fill="y")
+
+    btn_copy = ttk.Button(frm_top, text="📋 复制结果", command=do_copy)
+    btn_copy.pack(side="left", padx=5)
+
+    # ——— 输入联想 ———
     def on_key_release(event=None):
-        # 只有在可输入模式下才做动态过滤
-        if combo.cget("state") == "readonly":
-            return
+        if combo.cget("state") == "readonly": return
         text = var_fn.get().strip().lower()
         if not text:
             combo['values'] = candidates
             return
-        # 包含式模糊匹配
         filtered = [c for c in candidates if text in c.lower()]
         combo['values'] = filtered if filtered else candidates
 
     combo.bind("<KeyRelease>", on_key_release)
     combo.bind("<Return>", lambda e: do_query())
 
-    # 文本展示区（等宽字体、可滚动）
-    txt = scrolledtext.ScrolledText(root, wrap="none", font=("Consolas", 11))
-    txt.pack(expand=True, fill="both", padx=10, pady=10)
-
-    # 初始焦点
     combo.focus_set()
     root.mainloop()
 
@@ -502,13 +561,13 @@ def main():
             sys.exit(1)
         main_set: Set[str] = set(mains)
 
-        # ——收集文件（保持遇到顺序）——
+        # ——收集文件——
         files = iter_target_json_files(SEARCH_DIRS)
         if not files:
             print("未找到匹配的 JSON 文件。")
             sys.exit(0)
 
-        # ——缓存与签名（可选）——
+        # ——缓存与签名——
         cache = load_json(cache_path) if USE_FILE_CACHE else {}
         cache_index: Dict[str, Any] = cache.get("index", {}) if isinstance(cache, dict) else {}
         cache_sig: Dict[str, Any] = cache.get("signatures", {}) if isinstance(cache, dict) else {}
@@ -539,10 +598,8 @@ def main():
                     if isinstance(old, dict):
                         perfile_index[fp] = old
 
-        # ——顺序统计：本次与历史（由 ENABLE_MEMORY 控制是否累计保存）——
+        # ——顺序统计——
         order_memory = load_json(order_mem_path) if ENABLE_MEMORY else {}
-        total_pairs_before = sum(sum(row.values()) for v in order_memory.values() for row in v.get("pairwise", {}).values()) if ENABLE_MEMORY else 0
-
         global_key2blk: Dict[str, Dict[str, dict]] = {m: {} for m in main_set}
         pairwise_stats_now: Dict[str, Dict[str, Dict[str, int]]] = {}
         global_first_template: Dict[str, dict] = {}
@@ -578,13 +635,12 @@ def main():
                     if len(filtered) >= 2:
                         update_order_stats(stats, [str_to_fk(k) for k in filtered])
 
-        # ——合并历史记忆（可选）——
+        # ——合并历史记忆——
         pairwise_stats_final: Dict[str, Dict[str, int]] = {}
         for pure_fn, stats_now in pairwise_stats_now.items():
             if ENABLE_MEMORY:
                 mem_entry = order_memory.get(pure_fn, {})
                 stats_mem = mem_entry.get("pairwise", {})
-                # 累计保存
                 for a_str, row in stats_now.items():
                     grow = stats_mem.setdefault(a_str, {})
                     for b_str, cnt in row.items():
@@ -592,69 +648,57 @@ def main():
                 order_memory[pure_fn] = {"pairwise": stats_mem}
                 pairwise_stats_final[pure_fn] = stats_mem
             else:
-                # 不保存到文件，只使用“本次”的统计排序
                 merged: Dict[str, Dict[str, int]] = {}
                 for a_str, row in stats_now.items():
                     merged[a_str] = dict(row)
                 pairwise_stats_final[pure_fn] = merged
 
-        # ——推导记忆顺序并产出“仅结构块”的映射（中间产物）——
+        # ——推导记忆顺序并产出——
         final_map_blocks: Dict[str, List[dict]] = {}
-        applied_items = 0
         for pure_fn, bucket in global_key2blk.items():
             if not bucket:
                 final_map_blocks[pure_fn] = []
                 continue
             stats_final = pairwise_stats_final.get(pure_fn, {})
-            # 确保当前键都在统计里
             for k in bucket.keys():
                 stats_final.setdefault(k, {})
             order_list = derive_order_from_stats(stats_final) if stats_final else []
             if ENABLE_MEMORY:
-                # 仅在记忆开启时记录模板信息（非必要）
                 order_memory.setdefault(pure_fn, {})["order"] = order_list
             order_pos = {k: i for i, k in enumerate(order_list)}
             def sort_key(k: str) -> Tuple[int, str]:
                 return (order_pos.get(k, 10**9), k)
             sorted_keys = sorted(bucket.keys(), key=sort_key)
             final_map_blocks[pure_fn] = [bucket[k] for k in sorted_keys]
-            applied_items += len(sorted_keys)
 
         # ——导出 Imports——
         imports_map = collect_main_imports(files, main_set)
         out_imports_path = os.path.join(get_output_dir(), OUT_IMPORTS_NAME)
         save_json(out_imports_path, imports_map)
 
-        # ——导出：完整模板（每主函数一个；仅改 Data）——
+        # ——导出：完整模板——
         for pure_fn, minors in final_map_blocks.items():
             tpl = global_first_template.get(pure_fn)
             if not tpl:
                 continue
             tpl_copy = copy.deepcopy(tpl)
-            tpl_copy["Data"] = minors[:]   # 仅替换 Data；其它字段保持不变
+            tpl_copy["Data"] = minors[:]
             final_full_templates[pure_fn] = tpl_copy
 
         full_out_path = os.path.join(get_output_dir(), OUT_JSON_NAME)
         save_json(full_out_path, final_full_templates)
 
-        # ——缓存与记忆落盘（记忆可选）——
         if USE_FILE_CACHE:
             save_json(cache_path, {"index": perfile_index, "signatures": new_signatures, "version": 7})
         if ENABLE_MEMORY:
             save_json(order_mem_path, order_memory)
-            total_pairs_after = sum(sum(row.values()) for v in order_memory.values() for row in v.get("pairwise", {}).values())
-        else:
-            total_pairs_after = 0
 
         print(f"[FULL] 已导出完整模板：{full_out_path}")
         print(f"[Imports] 已导出主/Default库：{out_imports_path}")
-        if ENABLE_MEMORY:
-            print(f"[记忆] 历史对偶计数变化：{total_pairs_after}")
 
-    # 交互：从最新内存结果或磁盘文件读取
+    # 交互：读取并进入
     if ENABLE_INTERACTIVE:
         if not final_full_templates:
-            # 没有本次扫描结果，则尝试读磁盘
             full_out_path = os.path.join(get_output_dir(), OUT_JSON_NAME)
             if os.path.isfile(full_out_path):
                 final_full_templates = load_json(full_out_path)
@@ -665,22 +709,6 @@ def main():
             interactive_gui(final_full_templates)
         else:
             interactive_cli(final_full_templates)
-
-# ——与上方一致的 save/load（保持风格）———————————
-
-def load_json(path: str) -> Dict[str, Any]:
-    if os.path.isfile(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
-
-def save_json(path: str, data: Dict[str, Any]) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
 
 # 兼容性的正则编译
 import os as _os, re as _re

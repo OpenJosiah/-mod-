@@ -1,25 +1,23 @@
 # -*- coding: utf-8 -*-
 """
 功能：
-删除主文件夹、副文件夹及其子文件夹的.bak和.json文件。
+删除给定根目录及其子文件夹的 .bak 和 .json 文件（以及可选的 .uasset / .uexp 文件）。
 """
 
 import os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-# ===== 主根目录 =====
-ROOT_DIR = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills")
+# ===== 需要处理的所有根目录（不再区分主/副） =====
+ROOT_DIRS: list[Path] = [
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills"),
 
-# 副文件夹支持（True 启用，False 关闭）
-SUB_ENABLED = True
-SUB_DIRS = [
     Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Tables"),
     Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Maps"),
     Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Tables"),
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH_And_FuLong\Wandering_Sword\Content\JH\Maps"),
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH_And_FuLong\Wandering_Sword\Content\JH\Skills"),
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH_And_FuLong\Wandering_Sword\Content\JH\Tables"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ_And_FuLong\Wandering_Sword\Content\JH\Maps"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ_And_FuLong\Wandering_Sword\Content\JH\Skills"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ_And_FuLong\Wandering_Sword\Content\JH\Tables"),
 ]
 
 # 始终删除 .bak；是否删除 .json
@@ -30,7 +28,7 @@ DELETE_UASSET_AND_UEXP = False
 # 可选：演练模式（不真正删除）
 DRY_RUN = False
 
-# ★ 新增：并行删除
+# 并行删除
 PARALLEL_ENABLED = True                # True 并行；False 顺序
 MAX_WORKERS = min(8, (os.cpu_count() or 4) * 2)  # 并发上限（可按机器调）
 
@@ -57,18 +55,14 @@ def iter_files_recursive(root: Path):
             yield p
 
 def collect_targets() -> list[Path]:
-    """汇总 ROOT_DIR +（可选）SUB_DIRS 中所有需删除的文件（去重）。"""
-    roots: list[Path] = [ROOT_DIR]
-    if SUB_ENABLED:
-        for d in SUB_DIRS:
-            d = Path(d)
-            if d.exists() and d.is_dir():
-                roots.append(d)
-
-    # 校验
-    for r in roots:
-        if not r.exists() or not r.is_dir():
-            raise FileNotFoundError(f"路径不存在或不是文件夹：{r}")
+    """汇总 ROOT_DIRS 中所有需删除的文件（去重）。"""
+    # 校验 & 归一化
+    roots: list[Path] = []
+    for d in ROOT_DIRS:
+        d = Path(d)
+        if not d.exists() or not d.is_dir():
+            raise FileNotFoundError(f"路径不存在或不是文件夹：{d}")
+        roots.append(d)
 
     seen: set[Path] = set()
     candidates: list[Path] = []
@@ -86,7 +80,7 @@ def delete_one(p: Path) -> tuple[bool, int, int, str]:
     """
     删除单个文件。
     返回：(ok, bytes, err_flag, msg)
-      ok: 是否删除成功（或DRY_RUN视作成功）
+      ok: 是否删除成功（或 DRY_RUN 视作成功）
       bytes: 文件大小（删除前统计）
       err_flag: 是否产生错误（1/0）
       msg: 打印信息（供顺序模式或必要时调试输出）
@@ -138,12 +132,11 @@ def main():
 
     print("-" * 60)
     print(f"模式：{mode}")
-    print(f"主根目录：{ROOT_DIR}")
-    print(f"副文件夹启用：{SUB_ENABLED}")
-    if SUB_ENABLED:
-        for d in SUB_DIRS:
-            print(f"  - {d}")
+    print("处理根目录：")
+    for d in ROOT_DIRS:
+        print(f"  - {d}")
     print(f"DELETE_JSON：{DELETE_JSON}")
+    print(f"DELETE_UASSET_AND_UEXP：{DELETE_UASSET_AND_UEXP}")
     print(f"并行删除：{PARALLEL_ENABLED}（MAX_WORKERS={MAX_WORKERS}）")
     print(f"共匹配并{'计划' if DRY_RUN else '成功/尝试'}删除文件数：{len(targets)}")
     print(f"成功删除文件数：{total - errors}")

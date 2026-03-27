@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # === 配置区（按需修改） =========================================================
 SEARCH_DIRS = [
-    r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH\Wandering_Sword\Content\JH\Skills",
+    r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ\Wandering_Sword\Content\JH\Skills\Item\AAA_ShangCengXuShi",
 ]
 OUTPUT_DIR = r"D:\Python\pythonProject1\Files\yijian_mod_creat\outputfiles"
 
@@ -25,8 +25,8 @@ FULL_OUTPUT: bool = False
 # 新增：指定输出的目标（仅当 FULL_OUTPUT=False 时生效；填 None 表示不指定）
 #   - buffid: GE 的 Id
 #   - skillid: GA 的 SkillId
-SPECIFY_BUFFIDS  = [2593070-2593072,25930711]        # 例如：[2592902-2592903,2592905]
-SPECIFY_SKILLIDS = [2593005]
+SPECIFY_BUFFIDS  = [2611657-2611661]        # 例如：[2592902-2592903,2592905]
+SPECIFY_SKILLIDS = [None]
 
 # ============================================================================
 

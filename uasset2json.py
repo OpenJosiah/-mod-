@@ -17,33 +17,34 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 EXE   = Path(r"D:\Program Files (x86)\Microsoft Visual Studio\works\UAssetDumpJson\UAssetDumpJson\UAssetDumpJson\bin\Release\net8.0\UAssetDumpJson.exe")
 USMAP = Path(r"D:\Unreal_tools\Mappings.usmap")
 
-# ===== 运行模式 =====
-# MODE = "all"    # 遍历文件夹及其子文件夹（含可选副文件夹）
-# MODE = "single" # 只处理单一文件
-MODE = "all"
-SKIP_POLICY = "exists"   # "exists"：跳过已有json | "mtime"：uasset文件新于json时重跑 | "none"：全部重跑
+# ===== 是否调用 usmap（总开关）=====
+USE_USMAP = False
 
-# 主目录（MODE=all 时生效）
-ROOT_DIR = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Tables")
-# MODE=single 时生效（允许不带 .uasset 后缀）
-SINGLE_UASSET = Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills\CS_D_ShuangFengDao\GE_CS_D_ShuangFengDao_BD.uasset")
+# ===== 收集目标（统一入口）=====
+# 在这里同时填“目录”和“单个 .uasset 文件”都行；可混填、可多项
+TARGETS = [
+    #Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills"),
 
-# 副文件夹（可选）
-SUB_ENABLED = True
-SUB_DIRS = [
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Tables"),
     Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_2\Wandering_Sword\Content\JH\Tables"),
-    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_XTZH_And_FuLong\Wandering_Sword\Content\JH\Tables"),
-   #Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills"),
+    Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_HYDQ_And_FuLong\Wandering_Sword\Content\JH\Tables"),
+
+    #Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Core"),
+    #Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Skills"),
+    #Path(r"D:\Unreal_tools\original_files\Wandering_Sword\Content\JH\Tables"),
+
+    #Path(r"D:\Unreal_tools\yijian\Wandering_Sword-WindowsNoEditor_1\Wandering_Sword\Content\JH\Skills\JH_N_NuoYi"),
 ]
 
-# 并行与跳过策略
+# ===== 跳过策略与并行 =====
+SKIP_POLICY = "exists"   # "exists": 跳过已有json | "mtime": uasset/uexp 新于 json 时重跑 | "none": 全部重跑
 MAX_WORKERS = 8
-ONLY_WITH_UEXP = True #True只处理携带.uexp的.uasset文件；为False时单.uasset文件也处理
+ONLY_WITH_UEXP = True  # True 仅处理存在 .uexp 的 .uasset；False 时单独 .uasset 也处理
 
-WRITE_ERROR_LOG = True
+WRITE_ERROR_LOG = False
 ERROR_LOG_PATH = Path.cwd() / f"uasset2json_errors_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
 
-# 临时 usmap 目录（并发时为每个任务准备独立文件，避免锁usmap）
+# 临时 usmap 目录（并发时为每个任务准备独立文件，避免锁 usmap）
 TEMP_DIR = Path(tempfile.gettempdir()) / "uasset_usmap_cache"
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -98,13 +99,15 @@ def try_convert(uasset: Path, use_usmap: bool, local_usmap: Path | None) -> tupl
         return True, f"OK ({'usmap' if use_usmap else 'no-usmap'}): {uasset}", ""
     else:
         detail = [f"ERR ({'usmap' if use_usmap else 'no-usmap'}): {uasset} (code={proc.returncode})"]
-        if proc.stdout: detail += ["--- STDOUT ---", proc.stdout.strip()]
-        if proc.stderr: detail += ["--- STDERR ---", proc.stderr.strip()]
+        if proc.stdout:
+            detail += ["--- STDOUT ---", proc.stdout.strip()]
+        if proc.stderr:
+            detail += ["--- STDERR ---", proc.stderr.strip()]
         return False, f"ERR ({'usmap' if use_usmap else 'no-usmap'}): {uasset}", "\n".join(detail)
 
 
 def convert_one(uasset: Path):
-    """先用 usmap；失败则无 usmap 再试。"""
+    """根据 USE_USMAP 开关决定是否带 usmap；若开启则先带 usmap，失败再回退无 usmap。"""
     need, why = need_process(uasset)
     if not need:
         return True, why, ""
@@ -115,6 +118,15 @@ def convert_one(uasset: Path):
     if not uasset.exists():
         return False, f"ERR: not found {uasset}", f"ERR: {uasset} (not found)"
 
+    # --- 不使用 usmap：直接裸跑一次 ---
+    if not USE_USMAP:
+        ok2, brief2, detail2 = try_convert(uasset, use_usmap=False, local_usmap=None)
+        if ok2:
+            return True, brief2, ""
+        else:
+            return False, brief2, detail2
+
+    # --- 使用 usmap：优先带 usmap，失败再回退 ---
     local_usmap = None
     if USMAP.exists():
         try:
@@ -131,6 +143,7 @@ def convert_one(uasset: Path):
         else:
             first_fail_detail = "WARN: usmap missing or failed to prepare; skip first attempt."
 
+        # 回退：不带 usmap 再试一次
         ok2, brief2, detail2 = try_convert(uasset, use_usmap=False, local_usmap=None)
         if ok2:
             return True, brief2, ""
@@ -148,47 +161,43 @@ def convert_one(uasset: Path):
             pass
 
 
-def resolve_single_uasset(given: Path) -> tuple[Path | None, str]:
+def iter_uassets_from_target(target: Path) -> set[Path]:
     """
-    single 模式下解析目标：
-    - 允许去掉 .uasset 后缀的输入；
-    - 依次尝试：原路径（若已 .uasset）、去掉后再补 .uasset；
-    - 若均不存在，返回 None 及说明。
+    target 可为：
+      - 目录：递归收集 *.uasset
+      - 文件：仅当为 .uasset（或无后缀但同名 .uasset 存在）时收集
     """
-    attempts: list[Path] = []
-    if given.suffix.lower() == ".uasset":
-        attempts.append(given)
-    else:
-        attempts.append(given)                     # 用户可能给了“完整无后缀路径”
-        attempts.append(given.with_suffix(".uasset"))
+    files: set[Path] = set()
+    try:
+        p = Path(target)
 
-    for cand in attempts:
-        if cand.suffix.lower() == ".uasset" and cand.exists():
-            return cand.resolve(), ""
-    return None, "未找到 .uasset 文件：尝试了 " + " | ".join(str(p) for p in attempts)
+        # 目录：递归找 .uasset
+        if p.exists() and p.is_dir():
+            files |= {q.resolve() for q in p.rglob("*.uasset")}
+            return files
+
+        # 文件：允许省略后缀的“完整无后缀路径”
+        cand_list = []
+        if p.suffix.lower() == ".uasset":
+            cand_list.append(p)
+        else:
+            cand_list.append(p)  # 可能是“完整无后缀路径”
+            cand_list.append(p.with_suffix(".uasset"))
+
+        for c in cand_list:
+            if c.suffix.lower() == ".uasset" and c.exists() and c.is_file():
+                files.add(c.resolve())
+                break
+    except Exception:
+        pass
+    return files
 
 
 def collect_files() -> list[Path]:
-    """根据 MODE / SUB_ENABLED 收集待处理 .uasset 文件（去重、排序）。"""
-    if MODE.lower() == "single":
-        resolved, msg = resolve_single_uasset(SINGLE_UASSET)
-        if resolved is None:
-            print(msg)
-            return []
-        return [resolved]
-
-    if not ROOT_DIR.exists():
-        raise FileNotFoundError(f"根目录不存在: {ROOT_DIR}")
-
-    files = {p.resolve() for p in ROOT_DIR.rglob("*.uasset")}
-    if SUB_ENABLED:
-        for sub in SUB_DIRS:
-            try:
-                sub = Path(sub)
-                if sub.exists():
-                    files |= {p.resolve() for p in sub.rglob("*.uasset")}
-            except Exception:
-                pass
+    """从 TARGETS 统一收集 .uasset，去重并排序。"""
+    files: set[Path] = set()
+    for t in TARGETS:
+        files |= iter_uassets_from_target(Path(t))
     return sorted(files)
 
 
@@ -197,8 +206,6 @@ def main():
     missing = []
     if not EXE.exists():
         missing.append(f"转换器不存在: {EXE}")
-    if MODE.lower() == "all" and not ROOT_DIR.exists():
-        missing.append(f"根目录不存在: {ROOT_DIR}")
     if missing:
         print("初始化失败：\n" + "\n".join(missing))
         return
@@ -214,19 +221,21 @@ def main():
     successes = failures = 0
     skipped_info = []
     error_details = []
-    error_files = []  # 新增：收集失败的uasset路径
+    error_files = []  # 收集失败的 uasset 路径
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futures = {ex.submit(convert_one, f): f for f in files}
         for fut in as_completed(futures):
             ok, brief, detail = fut.result()
             if brief.startswith("SKIP"):
-                skipped_info.append(brief); continue
+                skipped_info.append(brief)
+                continue
             if ok:
                 successes += 1
             else:
                 failures += 1
                 error_details.append(detail)
-                error_files.append(futures[fut])  # 新增：记下出错的文件
+                error_files.append(futures[fut])
+
     skipped = len(skipped_info)
     print(f"完成：成功 {successes} / 失败 {failures} / 跳过 {skipped} / 共 {total}")
     if skipped:
@@ -238,7 +247,7 @@ def main():
         for d in error_details[:10]:
             print("  " + d.splitlines()[0])
 
-        # 新增：显式打印失败文件路径（最多10条）
+        # 显式打印失败文件路径（最多10条）
         print("错误文件（最多10条）：")
         for p in error_files[:10]:
             print("  " + str(p))
@@ -246,6 +255,7 @@ def main():
         if WRITE_ERROR_LOG:
             ERROR_LOG_PATH.write_text("\n\n====\n\n".join(error_details), encoding="utf-8")
             print(f"失败详情日志：{ERROR_LOG_PATH}")
+
 
 if __name__ == "__main__":
     main()

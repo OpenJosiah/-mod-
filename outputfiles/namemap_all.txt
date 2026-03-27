@@ -7994,6 +7994,7 @@ InheritedTagContainer
 IntPropStructPStructProperty
 IntPropertStruStructProperty
 IntProperty
+JH.Ability
 JH.Ability.Cooldown.TheFifth
 JH.Ability.Cooldown.TheFirst
 JH.Ability.Cooldown.TheFourth
@@ -8023,6 +8024,7 @@ JH.Ability.Effect.DeBuff
 JH.Ability.Effect.Debuff
 JH.Ability.Effect.GaiYa
 JH.Ability.Effect.GuaiTan
+JH.Ability.Effect.GuaiTande
 JH.Ability.Effect.HuDun
 JH.Ability.Effect.JC
 JH.Ability.Effect.JS
@@ -8033,6 +8035,7 @@ JH.Ability.Effect.NanKe
 JH.Ability.Effect.QiXiao
 JH.Ability.Effect.RenHuang
 JH.Ability.Effect.XTZH
+JH.Ability.Effect.XTZHde
 JH.Ability.Effect.XTZH2
 JH.Ability.Effect.XTZH_HYWJ
 JH.Ability.Effect.XTZH_ZHHH
@@ -8141,6 +8144,13 @@ JH.Ability.Guild.YG.G
 JH.Ability.Guild.YJ.G
 JH.Ability.Guild.YM.Z
 JH.Ability.Guild.YY.A
+JH.Ability.Guild.LG.J
+JH.Ability.Guild.LG.D
+JH.Ability.Guild.LG.Z
+JH.Ability.Guild.LG.G
+JH.Ability.Guild.LG.A
+JH.Ability.Guild.LG.Q
+JH.Ability.Guild.LG.N
 JH.Ability.HandlePassiveEvent
 JH.Ability.Hide
 JH.Ability.SetByCall.EventMagnitude
@@ -8414,3 +8424,18 @@ bUseRandomStackCount
 负集气速率-回合-总回合
 负集气速率-回合-数值
 防御力-回合-数值
+JH.Ability.Effect.HYDQ
+JH.Ability.Effect.HYTYbf
+JH.Ability.Effect.HYTYde
+JH.Ability.Effect.HYJiQiDrop
+JH.Ability.Effect.HYJiQiAdd
+JH.Ability.Effect.HYZTbf
+JH.Ability.Effect.HYZTde
+JH.Ability.Effect.HYTSde
+JH.Ability.Effect.ShuiZubf
+JH.Ability.Effect.ShuiZude
+JH.Ability.Effect.LongGongbf
+JH.Ability.Effect.LongGongde
+JH.Ability.Effect.DaHuan
+JH.Ability.Effect.HYFZbf
+JH.Ability.Effect.HYFZde
